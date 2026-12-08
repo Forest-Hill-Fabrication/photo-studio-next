@@ -1,5 +1,8 @@
 name: Build Windows installer
 
+# Run it from the Actions tab ("Run workflow") or by pushing a tag like v2.0.1.
+# It builds the installer and attaches it to the GitHub release for the
+# version in package.json, together with latest.yml for the in-app updater.
 on:
   push:
     tags: ["v*"]
@@ -20,9 +23,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Build installer
-        run: npm run build && npx electron-builder --win --x64 --publish ${{ startsWith(github.ref, 'refs/tags/') && 'always' || 'never' }}
+        run: npm run build && npx electron-builder --win --x64 --publish never
+      - name: Publish GitHub release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          files=(release/*.exe release/*.blockmap release/latest.yml)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" --title "Photo Studio Next $version" --notes "Windows installer for Photo Studio Next $version."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
