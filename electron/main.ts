@@ -86,6 +86,8 @@ const CSP = [
   "object-src 'none'",
 ].join("; ");
 
+let unsavedPaint = false;
+
 const prefsFile = () => path.join(app.getPath("userData"), "prefs.json");
 
 function createWindow() {
@@ -106,6 +108,23 @@ function createWindow() {
     },
   });
   win.once("ready-to-show", () => win.show());
+  // Ask before closing with unsaved paint changes; otherwise close right away.
+  win.on("close", (e) => {
+    if (!unsavedPaint) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "warning",
+      buttons: ["Close without saving", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      title: "Unsaved paint changes",
+      message: "You have unsaved paint changes on the current model.",
+      detail: "Close anyway and lose them?",
+    });
+    if (choice === 1) e.preventDefault();
+    else unsavedPaint = false;
+  });
+  // Never let page code block closing the window.
+  win.webContents.on("will-prevent-unload", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("https://")) shell.openExternal(url);
     return { action: "deny" };
@@ -197,6 +216,9 @@ app.whenReady().then(async () => {
     await fs.rename(tmp, prefsFile());
   });
 
+  ipcMain.on("app:dirty", (_e, dirty: boolean) => {
+    unsavedPaint = !!dirty;
+  });
   ipcMain.handle("app:version", () => app.getVersion());
   ipcMain.handle("app:checkForUpdates", () => checkForUpdatesManually());
   ipcMain.handle("app:installUpdate", () => installDownloadedUpdate());

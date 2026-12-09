@@ -25,16 +25,11 @@ export function App() {
     return desktop().onUpdateStatus((s) => setUpdate(s as UpdateStatus));
   }, []);
 
-  useEffect(() => {
-    const beforeUnload = (e: BeforeUnloadEvent) => {
-      if (useStore.getState().dirty) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, []);
+  // Tell the main process about unsaved paint so closing the window can ask
+  // first. (A "beforeunload" handler silently blocks closing in Electron.)
+  useEffect(() => useStore.subscribe((s, prev) => {
+    if (s.dirty !== prev.dirty) desktop().setDirty(s.dirty);
+  }), []);
 
   return (
     <div className="app">

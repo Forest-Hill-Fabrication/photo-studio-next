@@ -16,6 +16,7 @@ const api = {
   openFolder: (p: string) => ipcRenderer.invoke("shell:openFolder", p),
   loadPrefs: () => ipcRenderer.invoke("prefs:load"),
   savePrefs: (data: unknown) => ipcRenderer.invoke("prefs:save", data),
+  setDirty: (dirty: boolean) => ipcRenderer.send("app:dirty", dirty),
   version: (): Promise<string> => ipcRenderer.invoke("app:version"),
   checkForUpdates: () => ipcRenderer.invoke("app:checkForUpdates"),
   installUpdate: () => ipcRenderer.invoke("app:installUpdate"),
