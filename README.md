@@ -33,7 +33,7 @@ Built with Electron, React, three.js / react-three-fiber, zustand, JSZip and Tra
 
 ### Releases and updates
 
-Pushing a tag like `v2.0.1` runs `.github/workflows/release.yml`, which builds the Windows installer and attaches it to a GitHub release. The installed app checks those releases for updates. **The update check only works if the releases are publicly readable**, so either make this repository public or point `build.publish` in `package.json` at a separate public releases repository.
+Pushing a tag like `v2.0.1` runs `.github/workflows/release.yml`, which builds the Windows installer and attaches it to a GitHub release. The installed app checks those releases on launch and every 6 hours, downloads updates in the background and offers to restart. This works because the repository is public; if it ever goes private again, point `build.publish` in `package.json` at a public releases repository.
 
 ### Security
 

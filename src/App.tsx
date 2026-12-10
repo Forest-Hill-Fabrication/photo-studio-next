@@ -22,7 +22,13 @@ export function App() {
       if (first) selectModel(first.path);
     })();
     desktop().version().then(setVersion);
-    return desktop().onUpdateStatus((s) => setUpdate(s as UpdateStatus));
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    return desktop().onUpdateStatus((s) => {
+      const st = s as UpdateStatus;
+      setUpdate(st);
+      clearTimeout(hide);
+      if (st.state === "not-available") hide = setTimeout(() => setUpdate(null), 6000);
+    });
   }, []);
 
   // Tell the main process about unsaved paint so closing the window can ask
@@ -40,13 +46,13 @@ export function App() {
           <button className={tab === "photos" ? "active" : ""} onClick={() => useStore.setState({ tab: "photos" })}>Photos</button>
         </nav>
         <span className="spacer" />
-        {update && update.state !== "not-available" && (
+        {update && (
           <span className={"update " + update.state} title={update.message}>
             {update.message}
             {update.state === "downloaded" && <button className="small" onClick={() => desktop().installUpdate()}>Restart</button>}
           </span>
         )}
-        <button className="small ghost" onClick={() => desktop().checkForUpdates()} title="Check for updates">v{version}</button>
+        <button className="small ghost" onClick={() => desktop().checkForUpdates()} title="Check for updates">v{version} · Check for updates</button>
         <button className="small ghost" onClick={() => setHelp(true)}>Help</button>
       </header>
       <ErrorBoundary>
