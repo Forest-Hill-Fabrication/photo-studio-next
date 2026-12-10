@@ -18,6 +18,30 @@ The first time you remove a background the app downloads the model (BiRefNet-lit
 
 In the *Paint & colors* panel: brush, fill an area, fill a flat face, or the whole part. Changing a swatch recolors that color everywhere, which makes colorway renders quick. **Save 3MF** writes standard 3MF colors plus Bambu paint data, with one filament slot per color (up to 16).
 
+## Command mode (for scripts and Claude)
+
+The app can run a job without opening its window, so a script or a Claude session on the same PC can drive it. The installed exe is usually at `%LOCALAPPDATA%\Programs\photo-studio-next\Photo Studio Next.exe`.
+
+```powershell
+$app = "$env:LOCALAPPDATA\Programs\photo-studio-next\Photo Studio Next.exe"
+
+# Render every model in a folder with the current settings
+& $app --render "C:\Models\New" --out "C:\Renders" | Out-String
+
+# Pick a saved look and shots, override format, size and background
+& $app --render "C:\Models\Plaque.3mf" --out "C:\Renders" --look "Store white" --shots hero,front --format webp --size 2500 --background white | Out-String
+
+# Clean up real photos (background removed unless --keep-background)
+& $app --photos "C:\Photos\raw" --out "C:\Photos\clean" --aspect 1:1 --background white | Out-String
+
+# Saved looks and shot names, as JSON
+& $app --list | Out-String
+```
+
+Options: `--look <name>`, `--shots a,b`, `--all-shots`, `--format jpeg|webp|png`, `--size 256-8192` (long edge), `--aspect 1:1|4:5|3:4|2:3|3:2|16:9|original`, `--background white|transparent|#rrggbb`, `--keep-background` (photos).
+
+When done it prints a JSON summary (piping through `Out-String` makes PowerShell wait for it), writes the same summary to `<out>\photo-studio-result.json`, and exits 0 when everything worked, 1 when something failed and 2 for bad options. Command mode never changes your saved settings.
+
 ## Development
 
 ```bash

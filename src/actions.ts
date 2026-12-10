@@ -219,15 +219,18 @@ export async function captureView(shot: Pick<Shot, "kind" | "azimuth" | "elevati
 let cancelBatch = false;
 export const stopBatch = () => (cancelBatch = true);
 
-export async function captureBatch(scope: "current" | "all") {
+export type BatchResult = { files: { file: string; bytes: number }[]; failed: string[] };
+
+export async function captureBatch(scope: "current" | "all", opts: { quiet?: boolean } = {}): Promise<BatchResult | undefined> {
   const s = st();
   const shots = s.prefs.shots.filter((x) => x.enabled);
-  if (!shots.length) return status("Turn on at least one shot first.");
+  if (!shots.length) return void status("Turn on at least one shot first.");
   const out = await ensureOutput();
   if (!out) return;
   const paths = scope === "current" ? (s.currentModel ? [s.currentModel] : []) : s.models.map((m) => m.path);
-  if (!paths.length) return status("Open a model first.");
-  if (scope === "all" && !confirmDiscard()) return;
+  if (!paths.length) return void status("Open a model first.");
+  if (scope === "all" && !opts.quiet && !confirmDiscard()) return;
+  const files: BatchResult["files"] = [];
   cancelBatch = false;
   let done = 0, bytes = 0;
   const failed: string[] = [];
@@ -241,6 +244,7 @@ export async function captureBatch(scope: "current" | "all") {
         if (cancelBatch) break;
         useStore.setState({ busy: `Rendering ${done + 1} of ${total}…` });
         const r = await writeShot(path, shot, out);
+        files.push({ file: r.file, bytes: r.size });
         bytes += r.size;
         done++;
         await nextFrame();
@@ -256,4 +260,5 @@ export async function captureBatch(scope: "current" | "all") {
       (failed.length ? `. ${failed.length} failed: ${failed.join("; ")}` : ""),
     lastOutput: out,
   });
+  return { files, failed };
 }

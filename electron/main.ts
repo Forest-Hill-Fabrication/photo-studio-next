@@ -4,6 +4,20 @@ import fs from "fs/promises";
 import path from "path";
 import { pathToFileURL } from "url";
 import { initAutoUpdater, checkForUpdatesManually, installDownloadedUpdate } from "./updater";
+import { CliError, Job, JobResult, parseArgs } from "./cli";
+
+// Command mode (see cli.ts). Bad arguments exit right away with code 2.
+let job: Job | null = null;
+try {
+  job = parseArgs(process.argv);
+} catch (e) {
+  if (e instanceof CliError) {
+    process.stderr.write(`Photo Studio Next: ${e.message}\n`);
+    process.stdout.write(JSON.stringify({ ok: false, files: [], failed: [], message: e.message }) + "\n");
+    process.exit(2);
+  }
+  throw e;
+}
 
 if (process.platform === "win32") app.setAppUserModelId("com.photostudionext.app");
 // Lets WebGL fall back to software rendering on PCs whose graphics driver is
@@ -46,6 +60,11 @@ async function grant(p: string) {
     await fs.mkdir(path.dirname(grantsFile()), { recursive: true });
     await fs.writeFile(grantsFile(), JSON.stringify(grantedRoots, null, 2));
   }
+}
+/** Access for this run only (command mode), not remembered. */
+function grantForThisRun(p: string) {
+  const resolved = path.resolve(p);
+  if (!grantedRoots.includes(resolved)) grantedRoots.push(resolved);
 }
 function isAllowed(p: string) {
   const resolved = path.resolve(p);
@@ -97,6 +116,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 720,
     show: false,
+    paintWhenInitiallyHidden: true,
     backgroundColor: "#16171a",
     title: "Photo Studio Next",
     icon: existsSync(path.join(__dirname, "../dist/icon.png")) ? path.join(__dirname, "../dist/icon.png") : undefined,
@@ -105,9 +125,11 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // command mode runs in a hidden window; keep it rendering at full speed
+      backgroundThrottling: !job,
     },
   });
-  win.once("ready-to-show", () => win.show());
+  if (!job) win.once("ready-to-show", () => win.show());
   // Ask before closing with unsaved paint changes; otherwise close right away.
   win.on("close", (e) => {
     if (!unsavedPaint) return;
@@ -216,6 +238,7 @@ app.whenReady().then(async () => {
     await fs.rename(tmp, prefsFile());
   });
 
+  if (!job) ipcMain.handle("job:get", () => null);
   ipcMain.on("app:dirty", (_e, dirty: boolean) => {
     unsavedPaint = !!dirty;
   });
@@ -223,12 +246,57 @@ app.whenReady().then(async () => {
   ipcMain.handle("app:checkForUpdates", () => checkForUpdatesManually());
   ipcMain.handle("app:installUpdate", () => installDownloadedUpdate());
 
+  if (job) {
+    await startJob(job);
+    return;
+  }
   createWindow();
   initAutoUpdater();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+async function expandInputs(j: Job) {
+  const exts = j.kind === "render" ? MODEL_EXT : IMAGE_EXT;
+  const files: string[] = [];
+  for (const input of j.inputs) {
+    const p = path.resolve(input);
+    const st = await fs.stat(p).catch(() => null);
+    if (!st) throw new CliError(`Not found: ${input}`);
+    grantForThisRun(p);
+    if (st.isDirectory()) files.push(...(await listByExt(p, exts)).map((f) => f.path));
+    else if (exts.has(path.extname(p).toLowerCase())) files.push(p);
+    else throw new CliError(`Not a supported ${j.kind === "render" ? "3D model" : "image"} file: ${input}`);
+  }
+  if (!files.length) throw new CliError("No supported files found in the given folders.");
+  return files;
+}
+
+async function startJob(j: Job) {
+  const finish = async (result: JobResult, code: number) => {
+    const text = JSON.stringify(result, null, 2);
+    process.stdout.write(text + "\n");
+    if (j.out) await fs.writeFile(path.join(j.out, "photo-studio-result.json"), text).catch(() => {});
+    app.exit(code);
+  };
+  try {
+    if (j.kind !== "list") {
+      j.inputs = await expandInputs(j);
+      j.out = path.resolve(j.out!);
+      await fs.mkdir(j.out, { recursive: true });
+      grantForThisRun(j.out);
+    }
+  } catch (e) {
+    return finish({ ok: false, files: [], failed: [], message: (e as Error).message }, 2);
+  }
+  ipcMain.handle("job:get", () => j);
+  ipcMain.once("job:done", (_e, result: JobResult) => finish(result, result.ok ? 0 : 1));
+  // A stuck render should not hang a script forever: 2 minutes per file.
+  const limit = Math.max(1, j.inputs.length) * 120_000 + 60_000;
+  setTimeout(() => finish({ ok: false, files: [], failed: [], message: "Timed out." }, 1), limit).unref();
+  createWindow();
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

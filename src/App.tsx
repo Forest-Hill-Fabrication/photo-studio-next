@@ -16,7 +16,14 @@ export function App() {
 
   useEffect(() => {
     (async () => {
+      const job = await desktop().getJob();
+      if (job) useStore.setState({ jobMode: true });
       await useStore.getState().loadPrefs();
+      if (job) {
+        const { runJob } = await import("./job");
+        await new Promise((r) => setTimeout(r, 300)); // let the 3D view mount
+        return runJob(job);
+      }
       await refreshModels();
       const first = useStore.getState().models[0];
       if (first) selectModel(first.path);

@@ -141,17 +141,19 @@ async function finishPhoto(path: string, outDir: string) {
 }
 
 let stop = false;
-async function saveMany(paths: string[]) {
+export async function saveMany(paths: string[]) {
   const out = await outputDir();
   if (!out) return;
   stop = false;
   let done = 0, bytes = 0;
   const failed: string[] = [];
+  const files: { file: string; bytes: number }[] = [];
   for (const p of paths) {
     if (stop) break;
     usePhotos.setState({ busy: `Finishing photo ${done + 1} of ${paths.length}…` });
     try {
       const r = await finishPhoto(p, out);
+      files.push({ file: r.file, bytes: r.size });
       bytes += r.size;
       done++;
     } catch (e) {
@@ -163,6 +165,7 @@ async function saveMany(paths: string[]) {
     status: `${stop ? "Stopped. " : ""}Saved ${done} photo${done === 1 ? "" : "s"} (${formatBytes(bytes)})${failed.length ? `. ${failed.length} failed: ${failed.join("; ")}` : ""}`,
     lastOutput: out,
   });
+  return { files, failed };
 }
 
 /* ----------------------------------------------------------------- views */

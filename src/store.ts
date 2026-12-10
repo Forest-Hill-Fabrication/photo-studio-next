@@ -14,6 +14,7 @@ export type PaintEdit = { part: number; tris: Uint32Array; prev: Uint16Array };
 type State = {
   prefs: Prefs;
   prefsLoaded: boolean;
+  jobMode: boolean; // command mode: never save settings
   tab: Tab;
   status: string;
   busy: string | null;
@@ -55,6 +56,7 @@ function scheduleSave(p: Prefs) {
 export const useStore = create<State>((set, get) => ({
   prefs: DEFAULT_PREFS,
   prefsLoaded: false,
+  jobMode: false,
   tab: "models",
   status: "Ready",
   busy: null,
@@ -83,7 +85,7 @@ export const useStore = create<State>((set, get) => ({
   setPrefs: (fn) => {
     const prefs = { ...get().prefs, ...fn(get().prefs) };
     set({ prefs });
-    if (get().prefsLoaded) scheduleSave(prefs);
+    if (get().prefsLoaded && !get().jobMode) scheduleSave(prefs);
   },
   setPose: (path, pose) => {
     get().setPrefs((p) => ({
